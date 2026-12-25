@@ -940,6 +940,14 @@
   }
   .log-quick-img svg { width: 11px; height: 11px; }
   /* 创建 / 记录时间小标（任务、看板、记录、项目详情共用） */
+  .meta-time .task-range, .task-range { display: inline-flex; align-items: center; gap: 4px; }
+  .task-range {
+    font-size: 11.5px; font-weight: 600; color: var(--tx-2);
+    background: var(--panel-hover); padding: 2px 8px; border-radius: 7px; white-space: nowrap;
+  }
+  .task-range svg { width: 12px; height: 12px; flex: none; opacity: .75; }
+  .kb-range { font-size: 11px; padding: 2px 6px; background: transparent; border: 1px solid var(--border-strong); }
+  .task-meta .task-range { margin-left: 0; }
   .meta-time { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-family: var(--font-mono); color: var(--tx-3); white-space: nowrap; }
   .meta-time svg { width: 12px; height: 12px; flex: none; opacity: .8; }
   .log-time { margin-left: auto; }
@@ -1041,6 +1049,8 @@
   .field input:focus, .field textarea:focus, .field select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .16); }
   .field textarea { resize: vertical; min-height: 64px; line-height: 1.55; }
   .field input::placeholder, .field textarea::placeholder { color: var(--tx-3); }
+  input[type="date"] { cursor: pointer; } /* 点击日期框任意位置都能弹出日期选择器 */
+  input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; }
   .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
   .form-row .field { margin-bottom: 0; }
 
@@ -1099,8 +1109,8 @@
   .seg-btn i { width: 7px; height: 7px; border-radius: 50%; background: var(--bc); flex: none; }
   .seg-btn:hover { color: var(--tx-1); }
   .seg-btn.active { color: var(--bc); border-color: var(--bc); background: color-mix(in srgb, var(--bc) 13%, transparent); }
-  .due-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .due-box input[type="date"] { width: 168px; flex: none; }
+  .due-box { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 12px; }
+  .due-quick-label { font-size: 11.5px; font-weight: 600; color: var(--tx-3); white-space: nowrap; }
   .due-quick { display: flex; gap: 6px; flex-wrap: wrap; }
   .due-quick button {
     padding: 6px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;
@@ -1412,23 +1422,30 @@
           <select id="fProject"></select>
         </label>
       </div>
-      <div class="field">
-        <span>截止日期</span>
-        <div class="due-box">
+      <div class="form-row">
+        <label class="field">
+          <span>开始日期</span>
+          <input type="date" id="fStart">
+        </label>
+        <label class="field">
+          <span>结束日期</span>
           <input type="date" id="fDue">
-          <div class="due-quick">
-            <button type="button" data-days="0">今天</button>
-            <button type="button" data-days="1">明天</button>
-            <button type="button" data-days="3">3 天后</button>
-            <button type="button" data-days="7">下周</button>
-            <button type="button" data-days="clear">清除</button>
-          </div>
+        </label>
+      </div>
+      <div class="due-box">
+        <span class="due-quick-label">结束日期快捷</span>
+        <div class="due-quick">
+          <button type="button" data-days="0">今天</button>
+          <button type="button" data-days="1">明天</button>
+          <button type="button" data-days="3">3 天后</button>
+          <button type="button" data-days="7">下周</button>
+          <button type="button" data-days="clear">清除</button>
         </div>
       </div>
       <label class="check-row">
         <input type="checkbox" id="fPinned">
         <span class="check-box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-        <span>加入「今日必做」置顶（截止日期不是今天也显示在今日清单里）</span>
+        <span>加入「今日必做」置顶（结束日期不是今天也显示在今日清单里）</span>
       </label>
       <div class="modal-foot">
         <button type="button" class="btn danger-ghost" id="deleteBtn">删除任务</button>
@@ -1883,6 +1900,7 @@
       priority: has(PRIORITIES, t.priority) ? t.priority : 'P2',
       status: has(STATUSES, t.status) ? t.status : 'todo',
       project: String(t.project || ''),
+      start: (typeof t.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.start)) ? t.start : null,
       due: (typeof t.due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(t.due)) ? t.due : null,
       createdAt: (typeof t.createdAt === 'string' && t.createdAt) ? t.createdAt : nowStr(),
       doneAt: (typeof t.doneAt === 'string' && t.doneAt) ? t.doneAt : null,
@@ -1934,6 +1952,21 @@
   }
 
   /* ================= 小组件 ================= */
+  // 任务日期范围：开始 ~ 结束（旧任务可能只有结束日期）
+  function taskRangeText(t) {
+    const a = (t && t.start) ? t.start : '';
+    const b = (t && t.due) ? t.due : '';
+    if (!a && !b) return '';
+    const md = function (s) { const d = parseDate(s); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; };
+    if (a && b) return md(a) + ' ~ ' + md(b);
+    if (a) return md(a) + ' 开始';
+    return md(b) + ' 结束';
+  }
+  function taskRangeHtml(t, extraCls) {
+    if (!t || !t.start) return ''; // 仅设结束日期的旧任务由 dueBadge 展示，不重复
+    const title = '开始 ' + t.start + (t.due ? ' · 结束 ' + t.due : ' · 未设结束日期');
+    return '<span class="task-range' + (extraCls ? ' ' + extraCls : '') + '" title="' + esc(title) + '">' + ICON.calendar + taskRangeText(t) + '</span>';
+  }
   function taskImgList(t) {
     return (t && Array.isArray(t.images)) ? t.images.filter(function (x) { return typeof x === 'string' && /^data:image\//.test(x); }) : [];
   }
@@ -1951,6 +1984,8 @@
     const meta = [];
     meta.push('<span class="prio" style="--bc:' + PRIORITIES[t.priority].color + '"><i></i>' + PRIORITIES[t.priority].label + '</span>');
     if (t.project) meta.push('<span class="proj clickable" style="--pc:' + projColor(t.project) + '" data-action="project-tasks" data-name="' + esc(t.project) + '" title="点击查看该项目下的全部任务">' + esc(t.project) + '</span>');
+    const rangeHtml = taskRangeHtml(t);
+    if (rangeHtml) meta.push(rangeHtml);
     if (t.desc) meta.push('<span class="task-desc" title="' + esc(t.desc) + '">' + esc(t.desc) + '</span>');
     if (t.createdAt) meta.push('<span class="meta-time" title="创建于 ' + esc(t.createdAt) + '">' + ICON.clock + fmtDateTime(t.createdAt) + '</span>');
     const st = STATUSES[t.status];
@@ -1976,16 +2011,17 @@
 
   function dueBadge(t) {
     if (!t.due) {
+      if (t.start) return '<span class="due-badge due-none" title="已设开始日期 ' + t.start + '，未设结束日期">未设结束</span>';
       if (t.pinned && t.status !== 'done') return '<span class="due-badge due-pin" title="星标置顶，已加入今日必做">星标置顶</span>';
       return '<span class="due-badge due-none">未排期</span>';
     }
     const diff = dayDiff(t.due);
-    if (t.status === 'done') return '<span class="due-badge due-normal" title="' + t.due + '">' + humanDate(t.due) + '</span>';
-    if (diff < 0) return '<span class="due-badge due-over" title="' + t.due + '">逾期 ' + (-diff) + ' 天</span>';
-    if (diff === 0) return '<span class="due-badge due-today" title="' + t.due + '">今天到期</span>';
-    if (diff === 1) return '<span class="due-badge due-soon" title="' + t.due + '">明天到期</span>';
-    if (diff <= 7) return '<span class="due-badge due-soon" title="' + t.due + '">' + humanDate(t.due) + '</span>';
-    return '<span class="due-badge due-normal" title="' + t.due + '">' + humanDate(t.due) + '</span>';
+    if (t.status === 'done') return '<span class="due-badge due-normal" title="结束日期 ' + t.due + '">' + humanDate(t.due) + '</span>';
+    if (diff < 0) return '<span class="due-badge due-over" title="结束日期 ' + t.due + '">逾期 ' + (-diff) + ' 天</span>';
+    if (diff === 0) return '<span class="due-badge due-today" title="结束日期 ' + t.due + '">今天到期</span>';
+    if (diff === 1) return '<span class="due-badge due-soon" title="结束日期 ' + t.due + '">明天到期</span>';
+    if (diff <= 7) return '<span class="due-badge due-soon" title="结束日期 ' + t.due + '">' + humanDate(t.due) + '</span>';
+    return '<span class="due-badge due-normal" title="结束日期 ' + t.due + '">' + humanDate(t.due) + '</span>';
   }
 
   function miniRow(t) {
@@ -1994,7 +2030,7 @@
       '<span class="mini-bar" style="background:' + TYPES[t.type].color + '"></span>' +
       '<div class="mini-main">' +
         '<div class="mini-title">' + esc(t.title) + '</div>' +
-        '<div class="mini-meta">' + humanDate(t.due) + ' · ' + (t.project ? esc(t.project) : '未归类') + (t.createdAt ? ' · 创建 ' + fmtDateTime(t.createdAt) : '') + '</div>' +
+        '<div class="mini-meta">' + (t.start ? taskRangeText(t) : humanDate(t.due)) + ' · ' + (t.project ? esc(t.project) : '未归类') + (t.createdAt ? ' · 创建 ' + fmtDateTime(t.createdAt) : '') + '</div>' +
       '</div>' +
       '<span class="mini-days">' + (diff === 1 ? '明天' : diff + ' 天后') + '</span>' +
     '</div>';
@@ -2174,7 +2210,7 @@
           ? '<section class="panel panel-danger">' +
               '<div class="panel-head">' +
                 '<h3>逾期未完成 <span class="pill pill-danger">' + overdue.length + '</span></h3>' +
-                '<span class="hint">尽快处理，或双击调整截止日期</span>' +
+                '<span class="hint">尽快处理，或调整结束日期</span>' +
               '</div>' +
               '<div class="task-list">' + overdue.map(taskRow).join('') + '</div>' +
             '</section>'
@@ -2258,7 +2294,7 @@
     const today = todayStr();
     const list = filteredByQuery(state.tasks).filter(function (t) { return t.status !== 'done'; });
     const overdue = list.filter(function (t) { return t.due && t.due < today; }).sort(byDueThenPrio);
-    // 星标（今日必做）的未逾期任务统一归到「今天」组，不在原截止日期组重复出现
+    // 星标（今日必做）的未逾期任务统一归到「今天」组，不在原结束日期组重复出现
     const isPinnedActive = function (t) { return t.pinned && !(t.due && t.due < today); };
     const pinnedActive = list.filter(isPinnedActive);
     const dated = list.filter(function (t) { return !isPinnedActive(t) && t.due && t.due >= today; });
@@ -2293,7 +2329,7 @@
       html += planGroup({ kind: diff === 0 ? 'today' : '', title: label, sub: sub, items: diff === 0 ? todayItems : map.get(d), dateStr: d });
     });
     if (noDue.length) {
-      html += planGroup({ kind: 'nodue', title: '未排期', sub: '建议为这些任务设定截止日期', items: noDue });
+      html += planGroup({ kind: 'nodue', title: '未排期', sub: '建议为这些任务设定结束日期', items: noDue });
     }
     return html;
   }
@@ -2312,6 +2348,7 @@
       (t.desc ? '<div class="kb-desc">' + esc(t.desc) + '</div>' : '') +
       '<div class="kb-foot">' +
         (t.project ? '<span class="kb-proj" style="--pc:' + projColor(t.project) + '"><i></i>' + esc(t.project) + '</span>' : '') +
+        taskRangeHtml(t, 'kb-range') +
         dueBadge(t) +
         (t.createdAt ? '<span class="meta-time kb-time" title="创建于 ' + esc(t.createdAt) + '">' + ICON.clock + fmtDateTime(t.createdAt) + '</span>' : '') +
       '</div>' +
@@ -2391,7 +2428,7 @@
             opt('P2', 'P2 中', f.priority) + opt('P3', 'P3 低', f.priority) +
           '</select>' +
           '<select data-filter="sort">' +
-            opt('due', '按截止日期', f.sort) + opt('prio', '按优先级', f.sort) +
+            opt('due', '按结束日期', f.sort) + opt('prio', '按优先级', f.sort) +
             opt('created', '按创建时间', f.sort) + opt('status', '按状态', f.sort) +
           '</select>' +
         '</div>' +
@@ -3207,7 +3244,7 @@
   /* ================= 渲染 ================= */
   const VIEW_META = {
     today: { title: '今日聚焦', sub: function () { return fullDate() + ' · 先做今天最重要的事'; } },
-    plan: { title: '计划日程', sub: function () { return '未完成任务按截止日期排列，一眼看清后面要做什么'; } },
+    plan: { title: '计划日程', sub: function () { return '未完成任务按结束日期排列，一眼看清后面要做什么'; } },
     board: { title: '任务看板', sub: function () { return '拖拽卡片，在「待处理 → 进行中 → 待验证 → 已完成」之间流转'; } },
     all: { title: '全部任务', sub: function () { return '需求 · 优化 · 问题 · 测试的完整清单，支持按项目、状态、优先级筛选'; } },
     projects: { title: '项目与产品线', sub: function () { return '四级结构：项目 → 产品线 → 子项 → 事项（如统一收件分发系统 → 人力资源社会保障部 → 员工录用一件事），点「查看任务」可看含下级的全部内容'; } },
@@ -3946,6 +3983,7 @@
     $('#fPriority').value = t ? t.priority : (preset.priority || 'P2');
     $('#fStatus').value = t ? t.status : (preset.status || 'todo');
     fillProjectOptions(t ? (t.project || '') : (preset.project || ''));
+    $('#fStart').value = t ? (t.start || '') : (preset.start || '');
     $('#fDue').value = t ? (t.due || '') : (preset.due || '');
     $('#fPinned').checked = t ? !!t.pinned : !!preset.pinned;
     resetImgBox('task', (t && Array.isArray(t.images)) ? t.images : []);
@@ -3966,6 +4004,13 @@
     if (taskSt.busy) { toast('图片还在处理中，请稍候再保存'); return; }
     const title = $('#fTitle').value.trim();
     if (!title) { $('#fTitle').focus(); return; }
+    const startV = $('#fStart').value || null;
+    const dueV = $('#fDue').value || null;
+    if (startV && dueV && startV > dueV) {
+      toast('开始日期不能晚于结束日期');
+      $('#fStart').focus();
+      return;
+    }
     const payload = {
       title: title,
       desc: $('#fDesc').value.trim(),
@@ -3973,7 +4018,8 @@
       priority: $('#fPriority').value,
       status: $('#fStatus').value,
       project: $('#fProject').value.trim(),
-      due: $('#fDue').value || null,
+      start: startV,
+      due: dueV,
       pinned: $('#fPinned').checked,
       images: taskSt.images.slice(0, LOG_IMG_MAX)
     };
@@ -3992,7 +4038,7 @@
         id: uid(),
         title: payload.title, desc: payload.desc, type: payload.type,
         priority: payload.priority, status: payload.status, project: payload.project,
-        due: payload.due, createdAt: nowStr(),
+        start: payload.start, due: payload.due, createdAt: nowStr(),
         doneAt: payload.status === 'done' ? todayStr() : null,
         pinned: payload.pinned, images: payload.images
       });
@@ -4446,6 +4492,15 @@
       if (newWrap.classList.contains('open') && !newWrap.contains(e.target)) newWrap.classList.remove('open');
       if (!e.target.closest('.pselect')) closePSelects();
     });
+    // 日期输入：点击框内任意位置直接弹出日期选择器，不用再精确点右侧小图标
+    document.addEventListener('click', function (e) {
+      const el = e.target && e.target.closest ? e.target.closest('input[type="date"]') : null;
+      if (!el || el.disabled || el.readOnly) return;
+      if (typeof el.showPicker !== 'function') return; // 旧浏览器保留原生行为
+      const r = el.getBoundingClientRect();
+      if (e.clientX > r.right - 30) return; // 点在日历图标上：交给浏览器原生切换，避免重复触发
+      try { el.showPicker(); } catch (err) { /* 选择器已打开等情况，保持现状 */ }
+    });
     $('#themeBtn').addEventListener('click', toggleTheme);
     $('#searchInput').addEventListener('input', function (e) {
       state.query = e.target.value;
@@ -4511,7 +4566,7 @@
       if (id) removeProject(id);
     });
     $('#taskForm').addEventListener('submit', submitTask);
-    $$('.due-quick button').forEach(function (b) {
+    $$('#taskForm .due-quick button').forEach(function (b) {
       b.addEventListener('click', function () {
         if (b.dataset.days === 'clear') $('#fDue').value = '';
         else $('#fDue').value = addDays(Number(b.dataset.days));
